@@ -47,19 +47,24 @@ app.add_middleware(
 # LLM Helper
 # -----------------------------------------------------------------------------
 def get_llm(custom_key: Optional[str] = None) -> LLM:
-    """Return the specified Gemini 3.1 Flash Lite Preview LLM instance."""
+    """Return the configured Gemini LLM instance (override via GEMINI_MODEL env var)."""
     api_key = custom_key or os.getenv("GEMINI_API_KEY") or GEMINI_KEY
     if not api_key:
         raise HTTPException(
             status_code=500,
             detail="GEMINI_API_KEY environment variable is not configured. Please set GEMINI_API_KEY in your environment or provide 'x-gemini-api-key' header."
         )
-    return LLM(
-        model="gemini/gemini-3.1-flash-lite-preview",
-        api_key=api_key,
-        temperature=0.3,
-        num_retries=3
-    )
+    model_name = os.getenv("GEMINI_MODEL", "gemini/gemini-3.1-flash-lite")
+    llm_kwargs: Dict[str, Any] = {
+        "model": model_name,
+        "api_key": api_key,
+        "temperature": 0.3,
+        "num_retries": 3,
+    }
+    if "preview" in model_name.lower() or os.getenv("GEMINI_API_VERSION"):
+        api_version = os.getenv("GEMINI_API_VERSION", "v1beta")
+        llm_kwargs["client_params"] = {"http_options": {"api_version": api_version}}
+    return LLM(**llm_kwargs)
 
 # -----------------------------------------------------------------------------
 # Common Search Tool
@@ -103,6 +108,20 @@ def read_root():
 @app.get("/health")
 def health_check():
     return {"status": "healthy", "service": "crewai-api"}
+
+@app.get("/models")
+def list_available_models(x_gemini_api_key: Optional[str] = Header(None)):
+    """List Gemini models available to the configured API key."""
+    from google import genai
+    api_key = x_gemini_api_key or os.getenv("GEMINI_API_KEY") or GEMINI_KEY
+    if not api_key:
+        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is not configured.")
+    client = genai.Client(api_key=api_key)
+    models = [
+        m.name for m in client.models.list()
+        if not getattr(m, "supported_actions", None) or "generateContent" in m.supported_actions
+    ]
+    return {"active_model": os.getenv("GEMINI_MODEL", "gemini/gemini-3.1-flash-lite"), "available_models": models}
 
 # -----------------------------------------------------------------------------
 # Shared Request / Response Models (Assignment Guideline Contract)
