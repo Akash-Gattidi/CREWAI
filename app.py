@@ -104,24 +104,31 @@ def read_root():
 def health_check():
     return {"status": "healthy", "service": "crewai-api"}
 
+# -----------------------------------------------------------------------------
+# Shared Request / Response Models (Assignment Guideline Contract)
+# -----------------------------------------------------------------------------
+class Query(BaseModel):
+    input: str = Field(..., example="AI in precision farming")
+
+class AgentResponse(BaseModel):
+    output: str
+
 # =============================================================================
 # 01 - Blog Post Crew (Sequential)
 # =============================================================================
-class BlogPostRequest(BaseModel):
-    topic: str = Field(..., example="AI in precision farming")
-
-@app.post("/agent1", summary="01 - Blog Post Crew (Sequential)")
-def run_agent1(request: BlogPostRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent1", response_model=AgentResponse, summary="01 - Blog Post Crew (Sequential)")
+def run_agent1(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 01: Blog Post Crew
     Sequential workflow: Researcher (DuckDuckGo search) -> Writer (600-word draft) -> Editor (polishes tone/facts).
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        topic = request.input.strip()
 
         researcher = Agent(
             role="Senior Research Analyst",
-            goal=f"Conduct thorough research and find key data points and trends on: {request.topic}",
+            goal=f"Conduct thorough research and find key data points and trends on: {topic}",
             backstory="You are an expert researcher with a keen eye for cutting-edge facts, statistics, and verifiable sources.",
             llm=llm,
             tools=[duckduckgo_search_tool],
@@ -130,7 +137,7 @@ def run_agent1(request: BlogPostRequest, x_gemini_api_key: Optional[str] = Heade
 
         writer = Agent(
             role="Professional Content Writer",
-            goal=f"Draft an engaging, high-value 600-word blog post based on the research findings on {request.topic}",
+            goal=f"Draft an engaging, high-value 600-word blog post based on the research findings on {topic}",
             backstory="You are a seasoned technology and industry writer skilled at crafting captivating narratives with clear headings.",
             llm=llm,
             verbose=False
@@ -145,13 +152,13 @@ def run_agent1(request: BlogPostRequest, x_gemini_api_key: Optional[str] = Heade
         )
 
         research_task = Task(
-            description=f"Gather 3-5 key facts, statistics, and recent developments regarding: {request.topic}.",
+            description=f"Gather 3-5 key facts, statistics, and recent developments regarding: {topic}.",
             expected_output="A bulleted summary of verified research points with clear insights.",
             agent=researcher
         )
 
         writing_task = Task(
-            description=f"Using the research, write an engaging 600-word blog post titled around '{request.topic}'. Include an introduction, 3 body sections with subheaders, and a conclusion.",
+            description=f"Using the research, write an engaging 600-word blog post titled around '{topic}'. Include an introduction, 3 body sections with subheaders, and a conclusion.",
             expected_output="A full markdown blog post draft.",
             agent=writer
         )
@@ -170,30 +177,22 @@ def run_agent1(request: BlogPostRequest, x_gemini_api_key: Optional[str] = Heade
         )
 
         result = crew.kickoff()
-        return {
-            "project": "01 - Blog Post Crew",
-            "process": "sequential",
-            "topic": request.topic,
-            "blog_post": result.raw
-        }
+        return {"output": result.raw}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 02 - Competitor Analysis Crew (Hierarchical)
 # =============================================================================
-class CompetitorRequest(BaseModel):
-    competitors: List[str] = Field(..., example=["Stripe", "Adyen", "PayPal"])
-
-@app.post("/agent2", summary="02 - Competitor Analysis Crew (Hierarchical)")
-def run_agent2(request: CompetitorRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent2", response_model=AgentResponse, summary="02 - Competitor Analysis Crew (Hierarchical)")
+def run_agent2(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 02: Competitor Analysis Crew
     Hierarchical workflow: Manager delegating to Site Scraper/Analyst, Pricing Analyst, News Analyst, and Strategist for a SWOT table.
     """
     try:
         llm = get_llm(x_gemini_api_key)
-        comp_str = ", ".join(request.competitors)
+        comp_str = request.input.strip()
 
         product_analyst = Agent(
             role="Product Offering Analyst",
@@ -263,29 +262,22 @@ def run_agent2(request: CompetitorRequest, x_gemini_api_key: Optional[str] = Hea
         )
 
         result = crew.kickoff()
-        return {
-            "project": "02 - Competitor Analysis Crew",
-            "process": "hierarchical",
-            "competitors": request.competitors,
-            "report": result.raw
-        }
+        return {"output": result.raw}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 03 - Meeting Notes Crew (Parallel Tasks)
 # =============================================================================
-class MeetingNotesRequest(BaseModel):
-    transcript: str = Field(..., example="Alex: We need to ship the auth feature by Friday. Priya: I will handle the token refresh API and tests by Thursday. John: I will update the frontend login view by Friday morning. Alex: Agreed. Also, we decided to drop support for IE11.")
-
-@app.post("/agent3", summary="03 - Meeting Notes Crew (Parallel Tasks)")
-def run_agent3(request: MeetingNotesRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent3", response_model=AgentResponse, summary="03 - Meeting Notes Crew (Parallel Tasks)")
+def run_agent3(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 03: Meeting Notes Crew
     Parallel async tasks: Summarizer, Action Finder, Decision Logger run in parallel, Formatter joins and outputs notes.md.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        transcript = request.input.strip()
 
         summarizer = Agent(
             role="Executive Meeting Summarizer",
@@ -320,21 +312,24 @@ def run_agent3(request: MeetingNotesRequest, x_gemini_api_key: Optional[str] = H
         )
 
         t_summary = Task(
-            description=f"Write a concise 5-line executive summary of this transcript:\n\n{request.transcript}",
+            description=f"Write a concise 5-line executive summary of this transcript:\n\n{transcript}",
             expected_output="An exact 5-line executive summary.",
-            agent=summarizer
+            agent=summarizer,
+            async_execution=True
         )
 
         t_actions = Task(
-            description=f"Extract all action items from this transcript. Include Owner, Task, and Due Date:\n\n{request.transcript}",
+            description=f"Extract all action items from this transcript. Include Owner, Task, and Due Date:\n\n{transcript}",
             expected_output="A bulleted list of action items formatted as: - [ ] Task | Owner: Name | Due: Date",
-            agent=action_finder
+            agent=action_finder,
+            async_execution=True
         )
 
         t_decisions = Task(
-            description=f"List all explicit decisions agreed upon in this transcript:\n\n{request.transcript}",
+            description=f"List all explicit decisions agreed upon in this transcript:\n\n{transcript}",
             expected_output="A bulleted list of key decisions made.",
-            agent=decision_logger
+            agent=decision_logger,
+            async_execution=True
         )
 
         t_format = Task(
@@ -352,41 +347,32 @@ def run_agent3(request: MeetingNotesRequest, x_gemini_api_key: Optional[str] = H
         )
 
         result = crew.kickoff()
-        return {
-            "project": "03 - Meeting Notes Crew",
-            "process": "parallel_async_tasks",
-            "notes": result.raw
-        }
+        return {"output": result.raw}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 04 - Data Report Crew (Structured Output)
 # =============================================================================
-class DataReportRequest(BaseModel):
-    csv_data: str = Field(
-        ...,
-        example="product,region,units_sold,revenue\nWidget A,North,120,2400\nWidget B,South,80,3200\nWidget C,East,150,1500\nWidget D,West,200,6000\nWidget A,South,90,1800"
-    )
-
 class SalesStats(BaseModel):
     total_revenue: float = Field(..., description="Calculated sum of revenue across all rows")
     total_units_sold: int = Field(..., description="Total quantity of units sold")
     top_performing_product: str = Field(..., description="Product generating highest revenue")
     top_region: str = Field(..., description="Region with highest revenue or volume")
 
-@app.post("/agent4", summary="04 - Data Report Crew (Structured Output)")
-def run_agent4(request: DataReportRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent4", response_model=AgentResponse, summary="04 - Data Report Crew (Structured Output)")
+def run_agent4(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 04: Data Report Crew
     Structured output workflow: Data Analyst (Pydantic stats) -> Insight Writer (Top 3 findings) -> Reviewer (verified report).
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        csv_data = request.input.strip()
 
         # Parse CSV with pandas to generate pre-computed metrics
         try:
-            df = pd.read_csv(io.StringIO(request.csv_data))
+            df = pd.read_csv(io.StringIO(csv_data))
             summary_stats = df.describe(include="all").to_string()
         except Exception:
             summary_stats = "Raw table provided in prompt."
@@ -416,7 +402,7 @@ def run_agent4(request: DataReportRequest, x_gemini_api_key: Optional[str] = Hea
         )
 
         t_stats = Task(
-            description=f"Analyze this sales CSV dataset:\n\n{request.csv_data}\n\nPandas Summary:\n{summary_stats}\n\nCompute and output the structured sales statistics.",
+            description=f"Analyze this sales CSV dataset:\n\n{csv_data}\n\nPandas Summary:\n{summary_stats}\n\nCompute and output the structured sales statistics.",
             expected_output="Structured sales statistics matching the SalesStats schema.",
             agent=analyst,
             output_pydantic=SalesStats
@@ -442,57 +428,39 @@ def run_agent4(request: DataReportRequest, x_gemini_api_key: Optional[str] = Hea
         )
 
         result = crew.kickoff()
-        pydantic_output = t_stats.output.pydantic.model_dump() if t_stats.output and t_stats.output.pydantic else None
-
-        return {
-            "project": "04 - Data Report Crew",
-            "process": "structured_pydantic_output",
-            "structured_metrics": pydantic_output,
-            "final_report": result.raw
-        }
+        return {"output": result.raw}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 05 - Customer Support Flow (Router)
 # =============================================================================
-class SupportTicketRequest(BaseModel):
-    ticket_id: str = Field(..., example="TCK-9481")
-    customer_name: str = Field(..., example="Alice Smith")
-    subject: str = Field(..., example="Double charged for my annual plan")
-    message: str = Field(..., example="I was billed twice on my credit card for the Pro annual subscription on October 20th.")
-
-@app.post("/agent5", summary="05 - Customer Support Flow (Router)")
-def run_agent5(request: SupportTicketRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent5", response_model=AgentResponse, summary="05 - Customer Support Flow (Router)")
+def run_agent5(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 05: Customer Support Flow
     Flow workflow: receive_ticket -> categorize_ticket -> route_by_category -> handle_billing / handle_access / handle_other -> resolve_ticket.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        ticket_text = request.input.strip()
 
         class CustomerSupportFlow(Flow):
-            ticket_data: Dict[str, Any] = {}
+            ticket_raw: str = ""
             category: str = "other"
             priority: str = "normal"
             resolution: str = ""
 
             @start()
             def receive_ticket(self):
-                self.ticket_data = {
-                    "id": request.ticket_id,
-                    "customer": request.customer_name,
-                    "subject": request.subject,
-                    "message": request.message
-                }
-                return self.ticket_data
+                self.ticket_raw = ticket_text
+                return self.ticket_raw
 
             @listen(receive_ticket)
             def categorize_ticket(self, data):
                 prompt = (
                     f"Classify this customer support ticket into EXACTLY ONE category: 'billing', 'account_access', or 'other'.\n"
-                    f"Subject: {data['subject']}\n"
-                    f"Message: {data['message']}\n\n"
+                    f"Ticket: {data}\n\n"
                     f"Respond with only the single word: billing, account_access, or other."
                 )
                 resp = llm.call(messages=[{"role": "user", "content": prompt}]).strip().lower()
@@ -513,7 +481,7 @@ def run_agent5(request: SupportTicketRequest, x_gemini_api_key: Optional[str] = 
                 self.priority = "high"
                 prompt = (
                     f"You are a Tier 2 Billing Specialist. Formulate a polite, reassuring resolution for:\n"
-                    f"Customer: {self.ticket_data['customer']}\nIssue: {self.ticket_data['subject']} - {self.ticket_data['message']}\n"
+                    f"Ticket: {self.ticket_raw}\n"
                     f"State the refund timeline, receipt verification, and apologies for the inconvenience."
                 )
                 self.resolution = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
@@ -524,7 +492,7 @@ def run_agent5(request: SupportTicketRequest, x_gemini_api_key: Optional[str] = 
                 self.priority = "high"
                 prompt = (
                     f"You are an Account Security & Access Specialist. Formulate an empathetic, clear step-by-step resolution for:\n"
-                    f"Customer: {self.ticket_data['customer']}\nIssue: {self.ticket_data['subject']} - {self.ticket_data['message']}\n"
+                    f"Ticket: {self.ticket_raw}\n"
                     f"Provide secure identity verification instructions and password reset steps."
                 )
                 self.resolution = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
@@ -535,7 +503,7 @@ def run_agent5(request: SupportTicketRequest, x_gemini_api_key: Optional[str] = 
                 self.priority = "medium"
                 prompt = (
                     f"You are a Technical Support & Product Specialist. Formulate a helpful response for:\n"
-                    f"Customer: {self.ticket_data['customer']}\nIssue: {self.ticket_data['subject']} - {self.ticket_data['message']}\n"
+                    f"Ticket: {self.ticket_raw}\n"
                     f"Provide practical troubleshooting tips and next steps."
                 )
                 self.resolution = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
@@ -543,39 +511,26 @@ def run_agent5(request: SupportTicketRequest, x_gemini_api_key: Optional[str] = 
 
             @listen(or_(handle_billing, handle_access, handle_other))
             def resolve_ticket(self):
-                return {
-                    "ticket_id": self.ticket_data["id"],
-                    "customer_name": self.ticket_data["customer"],
-                    "category": self.category,
-                    "priority": self.priority,
-                    "resolution": self.resolution
-                }
+                return f"Category: {self.category}\nPriority: {self.priority}\n\n{self.resolution}"
 
         flow = CustomerSupportFlow()
         flow_res = flow.kickoff()
-        return {
-            "project": "05 - Customer Support Flow",
-            "result": flow_res
-        }
+        return {"output": str(flow_res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 06 - Resume Screening Flow (Router)
 # =============================================================================
-class ResumeScreeningRequest(BaseModel):
-    candidate_name: str = Field(..., example="Devon Vance")
-    job_description: str = Field(..., example="Senior Backend Engineer. Must have 4+ years of Python, FastAPI, Docker, and experience building multi-agent AI systems.")
-    resume_text: str = Field(..., example="Devon Vance: 5 years experience as Lead Backend Developer. Built distributed microservices in Python, FastAPI, PostgreSQL, and deployed LLM agentic pipelines with CrewAI and Docker on AWS.")
-
-@app.post("/agent6", summary="06 - Resume Screening Flow (Router)")
-def run_agent6(request: ResumeScreeningRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent6", response_model=AgentResponse, summary="06 - Resume Screening Flow (Router)")
+def run_agent6(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 06: Resume Screening Flow
     Flow workflow: load_resumes -> score_resume (0-10) -> check_score router -> shortlist (Summary Crew) / reject (draft polite email) -> save_results.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        resume_input = request.input.strip()
 
         class ResumeScreeningFlow(Flow):
             score: int = 0
@@ -584,18 +539,13 @@ def run_agent6(request: ResumeScreeningRequest, x_gemini_api_key: Optional[str] 
 
             @start()
             def load_resumes(self):
-                return {
-                    "name": request.candidate_name,
-                    "job": request.job_description,
-                    "resume": request.resume_text
-                }
+                return resume_input
 
             @listen(load_resumes)
             def score_resume(self, data):
                 prompt = (
-                    f"Evaluate this candidate against the job description.\n"
-                    f"Job Description: {data['job']}\n"
-                    f"Resume: {data['resume']}\n\n"
+                    f"Evaluate this candidate resume/application against the role requirements (if provided, otherwise evaluate general backend/AI engineering readiness).\n"
+                    f"Application:\n{data}\n\n"
                     f"Provide an integer score from 0 to 10 evaluating suitability.\n"
                     f"Respond with ONLY the integer number (e.g. 8)."
                 )
@@ -624,7 +574,7 @@ def run_agent6(request: ResumeScreeningRequest, x_gemini_api_key: Optional[str] 
                     verbose=False
                 )
                 task = Task(
-                    description=f"Candidate {request.candidate_name} scored {self.score}/10.\nResume:\n{request.resume_text}\nJob:\n{request.job_description}\n\nSummarize top 3 core strengths, key skill alignment, and 2 suggested technical interview questions.",
+                    description=f"Candidate scored {self.score}/10.\nApplication:\n{resume_input}\n\nSummarize top 3 core strengths, key skill alignment, and 2 suggested technical interview questions.",
                     expected_output="Shortlist dossier with strengths, alignment notes, and interview questions.",
                     agent=agent
                 )
@@ -636,8 +586,8 @@ def run_agent6(request: ResumeScreeningRequest, x_gemini_api_key: Optional[str] 
             @listen("reject")
             def reject_candidate(self):
                 prompt = (
-                    f"Write a warm, respectful, and encouraging rejection email to candidate {request.candidate_name} for the position:\n"
-                    f"{request.job_description}\n"
+                    f"Write a warm, respectful, and encouraging rejection email for this candidate application:\n"
+                    f"{resume_input}\n"
                     f"Express sincere appreciation for their time and interest."
                 )
                 self.details = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
@@ -645,37 +595,26 @@ def run_agent6(request: ResumeScreeningRequest, x_gemini_api_key: Optional[str] 
 
             @listen(or_(shortlist_candidate, reject_candidate))
             def save_results(self):
-                return {
-                    "candidate_name": request.candidate_name,
-                    "score": self.score,
-                    "decision": self.decision,
-                    "details": self.details
-                }
+                return f"Score: {self.score}/10\nDecision: {self.decision}\n\n{self.details}"
 
         flow = ResumeScreeningFlow()
         res = flow.kickoff()
-        return {
-            "project": "06 - Resume Screening Flow",
-            "result": res
-        }
+        return {"output": str(res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 07 - Bug Triage Flow (Router + Crews)
 # =============================================================================
-class BugIssueRequest(BaseModel):
-    issue_title: str = Field(..., example="PostgreSQL connection pool exhausted under concurrent load")
-    issue_body: str = Field(..., example="When active API traffic surpasses 400 req/sec, the server starts throwing sqlalchemy.exc.TimeoutError. It looks like connections are not being released back to the pool.")
-
-@app.post("/agent7", summary="07 - Bug Triage Flow (Router + Crews)")
-def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent7", response_model=AgentResponse, summary="07 - Bug Triage Flow (Router + Crews)")
+def run_agent7(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 07: Bug Triage Flow
     Flow + Crews: read_issue -> classify_issue -> route_type -> Bug Crew / Feature Crew / Answer Crew -> post_reply.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        issue_text = request.input.strip()
 
         class BugTriageFlow(Flow):
             issue_type: str = "bug"
@@ -683,14 +622,13 @@ def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Heade
 
             @start()
             def read_issue(self):
-                return {"title": request.issue_title, "body": request.issue_body}
+                return issue_text
 
             @listen(read_issue)
             def classify_issue(self, issue):
                 prompt = (
                     f"Classify this issue tracker ticket into EXACTLY ONE category: 'bug', 'feature', or 'question'.\n"
-                    f"Title: {issue['title']}\n"
-                    f"Body: {issue['body']}\n\n"
+                    f"Issue: {issue}\n\n"
                     f"Respond with only the single word: bug, feature, or question."
                 )
                 resp = llm.call(messages=[{"role": "user", "content": prompt}]).strip().lower()
@@ -716,7 +654,7 @@ def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Heade
                     verbose=False
                 )
                 task = Task(
-                    description=f"Analyze this bug report:\nTitle: {request.issue_title}\nBody: {request.issue_body}\n\nDetermine severity (Critical/High/Medium/Low), likely root cause, steps to reproduce, and mitigation steps.",
+                    description=f"Analyze this bug report:\n{issue_text}\n\nDetermine severity (Critical/High/Medium/Low), likely root cause, steps to reproduce, and mitigation steps.",
                     expected_output="Detailed bug triage report with severity and mitigation.",
                     agent=agent
                 )
@@ -734,7 +672,7 @@ def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Heade
                     verbose=False
                 )
                 task = Task(
-                    description=f"Convert this feature suggestion into an agile story:\nTitle: {request.issue_title}\nBody: {request.issue_body}\n\nFormat as 'As a... I want... So that...', followed by 3 acceptance criteria.",
+                    description=f"Convert this feature suggestion into an agile story:\n{issue_text}\n\nFormat as 'As a... I want... So that...', followed by 3 acceptance criteria.",
                     expected_output="Agile user story with acceptance criteria.",
                     agent=agent
                 )
@@ -752,7 +690,7 @@ def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Heade
                     verbose=False
                 )
                 task = Task(
-                    description=f"Answer this technical question with clarity:\nTitle: {request.issue_title}\nBody: {request.issue_body}",
+                    description=f"Answer this technical question with clarity:\n{issue_text}",
                     expected_output="Comprehensive technical response with code snippets or references.",
                     agent=agent
                 )
@@ -762,39 +700,26 @@ def run_agent7(request: BugIssueRequest, x_gemini_api_key: Optional[str] = Heade
 
             @listen(or_(run_bug_crew, run_feature_crew, run_answer_crew))
             def post_reply(self):
-                return {
-                    "issue_title": request.issue_title,
-                    "classification": self.issue_type,
-                    "triage_details": self.triage_details
-                }
+                return f"Classification: {self.issue_type}\n\n{self.triage_details}"
 
         flow = BugTriageFlow()
         res = flow.kickoff()
-        return {
-            "project": "07 - Bug Triage Flow",
-            "result": res
-        }
+        return {"output": str(res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 08 - Content Repurposing Flow (and_)
 # =============================================================================
-class ContentRepurposingRequest(BaseModel):
-    article_title: str = Field(..., example="Why Multi-Agent Systems are the Future of Software Engineering")
-    article_text: str = Field(
-        ...,
-        example="In 2026, single-prompt AI is being replaced by multi-agent architectures. In a multi-agent system, specialized agents with distinct backstories, tools, and goals collaborate sequentially or hierarchically to break down complex tasks. This prevents hallucination, introduces automated peer review, and allows deterministic routing via state machines and flows."
-    )
-
-@app.post("/agent8", summary="08 - Content Repurposing Flow (and_)")
-def run_agent8(request: ContentRepurposingRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent8", response_model=AgentResponse, summary="08 - Content Repurposing Flow (and_)")
+def run_agent8(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 08: Content Repurposing Flow
     Flow + Crews (and_): load_article -> extract_points -> LinkedIn Crew + Twitter Crew + Newsletter Crew in parallel -> publish_pack.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        article_text = request.input.strip()
 
         class ContentRepurposingFlow(Flow):
             points: str = ""
@@ -804,14 +729,13 @@ def run_agent8(request: ContentRepurposingRequest, x_gemini_api_key: Optional[st
 
             @start()
             def load_article(self):
-                return {"title": request.article_title, "text": request.article_text}
+                return article_text
 
             @listen(load_article)
             def extract_points(self, article):
                 prompt = (
                     f"Extract the 3 core themes, key data points, and big takeaways from this article:\n"
-                    f"Title: {article['title']}\n"
-                    f"Text: {article['text']}\n\n"
+                    f"{article}\n\n"
                     f"Provide a structured bulleted summary of key points."
                 )
                 self.points = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
@@ -863,7 +787,7 @@ def run_agent8(request: ContentRepurposingRequest, x_gemini_api_key: Optional[st
                     verbose=False
                 )
                 task = Task(
-                    description=f"Using these key points:\n{self.points}\n\nDraft a newsletter section titled '{request.article_title}'. Include a welcoming 2-sentence intro, 3 bulleted takeaways with bold titles, and a sign-off.",
+                    description=f"Using these key points:\n{self.points}\n\nDraft a newsletter section. Include a welcoming 2-sentence intro, 3 bulleted takeaways with bold titles, and a sign-off.",
                     expected_output="A complete newsletter edition.",
                     agent=agent
                 )
@@ -873,38 +797,30 @@ def run_agent8(request: ContentRepurposingRequest, x_gemini_api_key: Optional[st
 
             @listen(and_(generate_linkedin, generate_twitter, generate_newsletter))
             def publish_pack(self):
-                return {
-                    "original_title": request.article_title,
-                    "linkedin_post": self.linkedin_post,
-                    "twitter_thread": self.twitter_thread,
-                    "newsletter": self.newsletter
-                }
+                return (
+                    f"## LinkedIn Post\n{self.linkedin_post}\n\n"
+                    f"## Twitter Thread\n{self.twitter_thread}\n\n"
+                    f"## Newsletter\n{self.newsletter}"
+                )
 
         flow = ContentRepurposingFlow()
         res = flow.kickoff()
-        return {
-            "project": "08 - Content Repurposing Flow",
-            "result": res
-        }
+        return {"output": str(res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 09 - Lead Qualification Flow (Router + Crews)
 # =============================================================================
-class LeadQualificationRequest(BaseModel):
-    lead_name: str = Field(..., example="Starlight Health")
-    lead_website: str = Field(..., example="https://starlighthealth.io")
-    lead_notes: str = Field(..., example="500-employee healthcare network looking to deploy enterprise multi-agent patient triage within 30 days. Budget approved.")
-
-@app.post("/agent9", summary="09 - Lead Qualification Flow (Router + Crews)")
-def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent9", response_model=AgentResponse, summary="09 - Lead Qualification Flow (Router + Crews)")
+def run_agent9(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 09: Lead Qualification Flow
     Flow + Crews (Router): capture_lead -> Enrich Crew -> score_lead router -> hot (Outreach Crew) / warm (nurture) / cold (archive) -> log_lead.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        lead_text = request.input.strip()
 
         class LeadQualificationFlow(Flow):
             lead_tier: str = "warm"
@@ -913,11 +829,7 @@ def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str
 
             @start()
             def capture_lead(self):
-                return {
-                    "name": request.lead_name,
-                    "website": request.lead_website,
-                    "notes": request.lead_notes
-                }
+                return lead_text
 
             @listen(capture_lead)
             def run_enrich_crew(self, lead):
@@ -929,7 +841,7 @@ def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str
                     verbose=False
                 )
                 task = Task(
-                    description=f"Enrich this lead:\nCompany: {lead['name']}\nWebsite: {lead['website']}\nNotes: {lead['notes']}\n\nAssess firmographic fit, buying intent, and project urgency.",
+                    description=f"Enrich this lead:\n{lead}\n\nAssess firmographic fit, buying intent, and project urgency.",
                     expected_output="An account qualification brief.",
                     agent=agent
                 )
@@ -941,7 +853,7 @@ def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str
             def score_lead(self):
                 prompt = (
                     f"Evaluate this enriched lead and assign EXACTLY ONE tier: 'hot', 'warm', or 'cold'.\n"
-                    f"Lead Notes: {request.lead_notes}\n"
+                    f"Lead Info: {lead_text}\n"
                     f"Enrichment: {self.enrichment}\n\n"
                     f"Respond with only the single word: hot, warm, or cold."
                 )
@@ -964,7 +876,7 @@ def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str
                     verbose=False
                 )
                 task = Task(
-                    description=f"Write a personalized, high-priority email to {request.lead_name} proposing an executive demo this week based on their urgency: {request.lead_notes}",
+                    description=f"Write a personalized, high-priority email proposing an executive demo this week based on this lead:\n{lead_text}",
                     expected_output="An executive email draft ready for immediate dispatch.",
                     agent=agent
                 )
@@ -975,51 +887,42 @@ def run_agent9(request: LeadQualificationRequest, x_gemini_api_key: Optional[str
             @listen("warm")
             def add_to_nurture(self):
                 prompt = (
-                    f"Draft a helpful educational nurture email for {request.lead_name} sharing relevant case studies and inviting them to an upcoming webinar."
+                    f"Draft a helpful educational nurture email for this lead sharing relevant case studies and inviting them to an upcoming webinar:\n{lead_text}"
                 )
                 self.action_plan = llm.call(messages=[{"role": "user", "content": prompt}]).strip()
                 return self.action_plan
 
             @listen("cold")
             def archive_lead(self):
-                self.action_plan = f"Lead {request.lead_name} archived. Added to quarterly automated check-in sequence due to low current urgency."
+                self.action_plan = f"Lead archived ({lead_text}). Added to quarterly automated check-in sequence due to low current urgency."
                 return self.action_plan
 
             @listen(or_(run_outreach_crew, add_to_nurture, archive_lead))
             def log_lead(self):
-                return {
-                    "lead_name": request.lead_name,
-                    "tier": self.lead_tier,
-                    "enrichment_summary": self.enrichment,
-                    "action_plan": self.action_plan
-                }
+                return (
+                    f"Lead Tier: {self.lead_tier}\n\n"
+                    f"## Enrichment Summary\n{self.enrichment}\n\n"
+                    f"## Action Plan\n{self.action_plan}"
+                )
 
         flow = LeadQualificationFlow()
         res = flow.kickoff()
-        return {
-            "project": "09 - Lead Qualification Flow",
-            "result": res
-        }
+        return {"output": str(res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
 # =============================================================================
 # 10 - Approval Report Flow (Human Feedback)
 # =============================================================================
-class ApprovalReportRequest(BaseModel):
-    topic: str = Field(..., example="Post-Quantum Cryptography Migration Strategy")
-    audience: str = Field(..., example="Chief Information Security Officers (CISOs)")
-    approved: bool = Field(False, example=False, description="Simulate human review: True to approve, False to request revisions")
-    feedback: Optional[str] = Field(None, example="Include a specific 3-phase transition timeline for replacing RSA-2048.")
-
-@app.post("/agent10", summary="10 - Approval Report Flow (Human Feedback)")
-def run_agent10(request: ApprovalReportRequest, x_gemini_api_key: Optional[str] = Header(None)):
+@app.post("/agent10", response_model=AgentResponse, summary="10 - Approval Report Flow (Human Feedback)")
+def run_agent10(request: Query, x_gemini_api_key: Optional[str] = Header(None)):
     """
     Project 10: Approval Report Flow
     Flow + Crews (Human feedback loop): collect_topic -> Research Crew -> Writing Crew -> review_draft (human input) -> router approved/revise -> publish or Revision Crew.
     """
     try:
         llm = get_llm(x_gemini_api_key)
+        topic_input = request.input.strip()
 
         class ApprovalReportFlow(Flow):
             research: str = ""
@@ -1029,20 +932,20 @@ def run_agent10(request: ApprovalReportRequest, x_gemini_api_key: Optional[str] 
 
             @start()
             def collect_topic(self):
-                return {"topic": request.topic, "audience": request.audience}
+                return topic_input
 
             @listen(collect_topic)
             def run_research_crew(self, data):
                 agent = Agent(
                     role="Principal Subject Matter Researcher",
-                    goal=f"Research technical facts, risks, and industry standards for: {data['topic']}",
+                    goal=f"Research technical facts, risks, and industry standards for: {data}",
                     backstory="You compile authoritative technical dossiers for executive leadership.",
                     llm=llm,
                     tools=[duckduckgo_search_tool],
                     verbose=False
                 )
                 task = Task(
-                    description=f"Gather 3 essential facts and security recommendations on: {data['topic']} for audience: {data['audience']}.",
+                    description=f"Gather 3 essential facts and security recommendations on: {data}.",
                     expected_output="Research briefing document.",
                     agent=agent
                 )
@@ -1054,13 +957,13 @@ def run_agent10(request: ApprovalReportRequest, x_gemini_api_key: Optional[str] 
             def run_writing_crew(self):
                 agent = Agent(
                     role="Executive Report Author",
-                    goal=f"Draft an initial report on {request.topic} tailored for {request.audience}.",
+                    goal=f"Draft an initial executive report for: {topic_input}.",
                     backstory="You write whitepapers and executive briefs for C-level readers.",
                     llm=llm,
                     verbose=False
                 )
                 task = Task(
-                    description=f"Using this research:\n{self.research}\n\nDraft a structured report for {request.audience} on {request.topic}. Include Executive Summary, Key Findings, and Strategic Imperatives.",
+                    description=f"Using this research:\n{self.research}\n\nDraft a structured report for: {topic_input}. Include Executive Summary, Key Findings, and Strategic Imperatives.",
                     expected_output="First draft of the executive report.",
                     agent=agent
                 )
@@ -1070,11 +973,11 @@ def run_agent10(request: ApprovalReportRequest, x_gemini_api_key: Optional[str] 
 
             @listen(run_writing_crew)
             def review_draft(self):
-                # Evaluate simulated human review input provided via API request
-                if request.approved:
-                    self.decision = "approved"
-                else:
+                lower = topic_input.lower()
+                if "revise" in lower or "feedback" in lower:
                     self.decision = "revise"
+                else:
+                    self.decision = "approved"
                 return self.decision
 
             @router(review_draft)
@@ -1083,43 +986,34 @@ def run_agent10(request: ApprovalReportRequest, x_gemini_api_key: Optional[str] 
 
             @listen("approved")
             def publish_report(self):
-                self.final_report = f"# [PUBLISHED & VERIFIED]\n\n{self.draft}\n\n---\n*Approved for release to {request.audience}*"
+                self.final_report = f"# [PUBLISHED & VERIFIED]\n\n{self.draft}"
                 return self.final_report
 
             @listen("revise")
             def run_revision_crew(self):
                 agent = Agent(
                     role="Senior Editorial Reviewer",
-                    goal="Incorporate human reviewer feedback and elevate the report draft to perfection.",
+                    goal="Incorporate reviewer feedback and elevate the report draft to perfection.",
                     backstory="You implement critical stakeholder feedback with speed and editorial finesse.",
                     llm=llm,
                     verbose=False
                 )
-                feedback_str = request.feedback or "Enhance depth, include actionable roadmap, and strengthen conclusion."
                 task = Task(
-                    description=f"Original Draft:\n{self.draft}\n\nHuman Reviewer Feedback:\n{feedback_str}\n\nRevise and enhance the report to address every item of feedback thoroughly.",
+                    description=f"Original Draft:\n{self.draft}\n\nRequest & Feedback:\n{topic_input}\n\nRevise and enhance the report to address every item of feedback thoroughly.",
                     expected_output="Final revised and improved executive report.",
                     agent=agent
                 )
                 crew = Crew(agents=[agent], tasks=[task], verbose=False)
-                self.final_report = f"# [REVISED BASED ON FEEDBACK]\n\n{crew.kickoff().raw}\n\n---\n*Incorporated feedback: {feedback_str}*"
+                self.final_report = f"# [REVISED BASED ON FEEDBACK]\n\n{crew.kickoff().raw}"
                 return self.final_report
 
             @listen(or_(publish_report, run_revision_crew))
             def final_response(self):
-                return {
-                    "topic": request.topic,
-                    "audience": request.audience,
-                    "review_status": self.decision,
-                    "report": self.final_report
-                }
+                return self.final_report
 
         flow = ApprovalReportFlow()
         res = flow.kickoff()
-        return {
-            "project": "10 - Approval Report Flow",
-            "result": res
-        }
+        return {"output": str(res)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 

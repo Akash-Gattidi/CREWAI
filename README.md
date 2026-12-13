@@ -83,100 +83,78 @@ Interactive Swagger API documentation will be available at:
 
 ## Postman & cURL Testing Guide
 
+Every `POST /agent1` through `POST /agent10` route accepts a JSON body `{"input": "..."}` and returns `{"output": "..."}`.
+
 Import the following requests into Postman or execute via cURL:
 
 ### 1. Agent 1: Blog Post Crew
 ```bash
 curl -X POST "http://localhost:8000/agent1" \
   -H "Content-Type: application/json" \
-  -d '{"topic": "AI in sustainable agriculture"}'
+  -d '{"input": "AI in sustainable agriculture"}'
 ```
 
 ### 2. Agent 2: Competitor Analysis Crew
 ```bash
 curl -X POST "http://localhost:8000/agent2" \
   -H "Content-Type: application/json" \
-  -d '{"competitors": ["Stripe", "Adyen", "PayPal"]}'
+  -d '{"input": "Stripe, Adyen, PayPal"}'
 ```
 
 ### 3. Agent 3: Meeting Notes Crew
 ```bash
 curl -X POST "http://localhost:8000/agent3" \
   -H "Content-Type: application/json" \
-  -d '{"transcript": "Alex: We need the authentication flow completed by Friday. Sarah: I will finish JWT token refresh and tests by Thursday. John: I will wire the login page UI by Friday noon. Alex: Great, and we all agreed to deprecate legacy auth next sprint."}'
+  -d '{"input": "Alex: We need the authentication flow completed by Friday. Sarah: I will finish JWT token refresh and tests by Thursday. John: I will wire the login page UI by Friday noon. Alex: Great, and we all agreed to deprecate legacy auth next sprint."}'
 ```
 
 ### 4. Agent 4: Data Report Crew
 ```bash
 curl -X POST "http://localhost:8000/agent4" \
   -H "Content-Type: application/json" \
-  -d '{"csv_data": "product,region,units_sold,revenue\nWidget Alpha,North,120,2400\nWidget Beta,South,80,3200\nWidget Gamma,East,150,1500\nWidget Delta,West,200,6000"}'
+  -d '{"input": "product,region,units_sold,revenue\nWidget Alpha,North,120,2400\nWidget Beta,South,80,3200\nWidget Gamma,East,150,1500\nWidget Delta,West,200,6000"}'
 ```
 
 ### 5. Agent 5: Customer Support Flow
 ```bash
 curl -X POST "http://localhost:8000/agent5" \
   -H "Content-Type: application/json" \
-  -d '{
-    "ticket_id": "TCK-4819",
-    "customer_name": "Alice Johnson",
-    "subject": "Charged twice for monthly subscription",
-    "message": "I see two identical charges on my Mastercard statement on October 22nd."
-  }'
+  -d '{"input": "Ticket TCK-4819 from Alice Johnson: Charged twice for monthly subscription. I see two identical charges on my Mastercard statement on October 22nd."}'
 ```
 
 ### 6. Agent 6: Resume Screening Flow
 ```bash
 curl -X POST "http://localhost:8000/agent6" \
   -H "Content-Type: application/json" \
-  -d '{
-    "candidate_name": "Elena Rostova",
-    "job_description": "Senior Backend AI Engineer with 4+ years of FastAPI, CrewAI, and LangChain experience.",
-    "resume_text": "Elena Rostova: 6 years building distributed Python backends. Expert in FastAPI, PostgreSQL, LangChain, and orchestrating multi-agent systems with CrewAI on AWS."
-  }'
+  -d '{"input": "Job: Senior Backend AI Engineer with 4+ years of FastAPI, CrewAI, and LangChain experience.\nResume: Elena Rostova - 6 years building distributed Python backends. Expert in FastAPI, PostgreSQL, LangChain, and orchestrating multi-agent systems with CrewAI on AWS."}'
 ```
 
 ### 7. Agent 7: Bug Triage Flow
 ```bash
 curl -X POST "http://localhost:8000/agent7" \
   -H "Content-Type: application/json" \
-  -d '{
-    "issue_title": "Database connection timeout under heavy concurrent load",
-    "issue_body": "At 600 req/sec, the database connection pool exhausts and throws ConnectionTimeoutException. Idle connections are not recycled."
-  }'
+  -d '{"input": "Database connection timeout under heavy concurrent load: At 600 req/sec, the database connection pool exhausts and throws ConnectionTimeoutException. Idle connections are not recycled."}'
 ```
 
 ### 8. Agent 8: Content Repurposing Flow
 ```bash
 curl -X POST "http://localhost:8000/agent8" \
   -H "Content-Type: application/json" \
-  -d '{
-    "article_title": "The Era of Agentic Workflows",
-    "article_text": "In 2026, autonomous agentic workflows have surpassed single-shot LLM prompts. By chaining specialized agents with distinct backstories, tools, and validation loops, enterprises are automating mission-critical business processes without hallucinations."
-  }'
+  -d '{"input": "The Era of Agentic Workflows: In 2026, autonomous agentic workflows have surpassed single-shot LLM prompts. By chaining specialized agents with distinct backstories, tools, and validation loops, enterprises are automating mission-critical business processes without hallucinations."}'
 ```
 
 ### 9. Agent 9: Lead Qualification Flow
 ```bash
 curl -X POST "http://localhost:8000/agent9" \
   -H "Content-Type: application/json" \
-  -d '{
-    "lead_name": "Apex Health Systems",
-    "lead_website": "https://apexhealth.io",
-    "lead_notes": "600-hospital network looking to automate patient discharge notes with multi-agent pipelines. Budget approved for Q4."
-  }'
+  -d '{"input": "Apex Health Systems (https://apexhealth.io): 600-hospital network looking to automate patient discharge notes with multi-agent pipelines. Budget approved for Q4."}'
 ```
 
 ### 10. Agent 10: Approval Report Flow
 ```bash
 curl -X POST "http://localhost:8000/agent10" \
   -H "Content-Type: application/json" \
-  -d '{
-    "topic": "Post-Quantum Cryptography Migration",
-    "audience": "Chief Information Security Officers",
-    "approved": true,
-    "feedback": "Include transition timeline for NIST algorithms."
-  }'
+  -d '{"input": "Topic: Post-Quantum Cryptography Migration for Chief Information Security Officers. Feedback: Include transition timeline for NIST algorithms."}'
 ```
 
 ---
